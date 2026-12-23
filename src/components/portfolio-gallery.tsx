@@ -6,30 +6,26 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { PortfolioService, type PortfolioImageWithCategory } from '@/lib/supabase';
 import { useLocale } from '@/components/locale-provider';
+import {
+  findPortfolioCategoryGroup,
+  getVisiblePortfolioCategorySlugs,
+  groupPortfolioCategories,
+  type PortfolioCategoryGroup,
+} from '@/lib/portfolio-categories';
 
 type FullImage = PortfolioImageWithCategory & { width: number; height: number };
 
 export default function PortfolioGallery() {
   const { locale, dictionary } = useLocale();
-  const [site, setSite] = useState<'travel' | 'commercial'>('travel');
-  const [categories, setCategories] = useState<Array<{ id: string; name: string; display_name: string }>>([]);
+  const site = 'commercial';
+  const [categories, setCategories] = useState<PortfolioCategoryGroup[]>([]);
+  const [selectionSlug, setSelectionSlug] = useState('');
   const [activeCategory, setActiveCategory] = useState<string | 'All'>('All');
   const [images, setImages] = useState<FullImage[]>([]);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState<FullImage | null>(null);
 
   const load = async () => {
-    let site: 'travel' | 'commercial' = 'travel';
-    try {
-      const host = window.location.hostname;
-      const parts = host.split('.');
-      if (parts[0] === 'commercial' || parts.includes('commercial')) site = 'commercial';
-      if (site === 'travel') {
-        const firstSeg = window.location.pathname.split('/')[1];
-        if (firstSeg === 'commercial' || window.location.pathname.split('/').includes('commercial')) site = 'commercial';
-      }
-    } catch {}
-    setSite(site);
     const [rawCats, rawImgs] = await Promise.all([
       PortfolioService.getCategories(site),
       PortfolioService.getImages(undefined, site),
@@ -38,7 +34,12 @@ export default function PortfolioGallery() {
       PortfolioService.localizeRecords(rawCats, site, locale, 'category', ['name', 'display_name', 'description']),
       PortfolioService.localizeRecords(rawImgs, site, locale, 'image', ['title', 'description', 'alt_text']),
     ]);
-    setCategories(cats.map(c => ({ id: c.id, name: c.name, display_name: c.display_name })));
+    const categoryGroups = groupPortfolioCategories(cats, dictionary.genre.events);
+    setCategories(categoryGroups);
+    const urlSelection = new URLSearchParams(window.location.search).get('category');
+    const storedSelection = window.sessionStorage.getItem('commercial-genre');
+    const selection = findPortfolioCategoryGroup(categoryGroups, urlSelection || storedSelection);
+    setSelectionSlug(selection?.slug || '');
     setImages((imgs || []).map(i => ({
       ...i,
       width: i.width || getFallbackDimensions(i.aspect_ratio).width,
@@ -46,7 +47,7 @@ export default function PortfolioGallery() {
     })) as FullImage[]);
   };
 
-  useEffect(() => { load(); }, [locale]);
+  useEffect(() => { load(); }, [locale, dictionary]);
 
   const sortByUploadDate = (a: FullImage, b: FullImage) => {
     const portraitDifference = Number(a.aspect_ratio === 'portrait') - Number(b.aspect_ratio === 'portrait');
@@ -54,15 +55,25 @@ export default function PortfolioGallery() {
     const dateDifference = new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     return dateDifference || b.sort_order - a.sort_order || b.id.localeCompare(a.id);
   };
-  const filtered = (activeCategory === 'All' ? images : images.filter(i => i.category_id === activeCategory))
+  const selectedGroup = findPortfolioCategoryGroup(categories, selectionSlug);
+  const visibleCategorySlugs = selectionSlug
+    ? getVisiblePortfolioCategorySlugs(selectionSlug)
+    : categories.map(category => category.slug);
+  const visibleCategories = selectionSlug
+    ? visibleCategorySlugs
+        .map(slug => categories.find(category => category.slug === slug))
+        .filter((category): category is PortfolioCategoryGroup => Boolean(category))
+    : categories;
+  const activeGroup = activeCategory === 'All'
+    ? selectedGroup
+    : findPortfolioCategoryGroup(categories, activeCategory);
+  const filtered = (activeGroup
+    ? images.filter(image => image.category_id && activeGroup.categoryIds.includes(image.category_id))
+    : images)
     .slice()
     .sort(sortByUploadDate);
-  const activeCategoryData = categories.find(category => category.id === activeCategory);
   const isEditorialCategory =
-    site === 'commercial' &&
-    activeCategory !== 'All' &&
-    !!activeCategoryData &&
-    /editorial/i.test(`${activeCategoryData.name} ${activeCategoryData.display_name}`);
+    activeGroup?.slug === 'editorial';
   const editorialStories = isEditorialCategory
     ? Array.from(
         filtered.reduce((stories, image) => {
@@ -119,18 +130,18 @@ export default function PortfolioGallery() {
             >
               {dictionary.pages.portfolioAll.toUpperCase()}
             </button>
-            {categories.map((c) => (
+            {visibleCategories.map((category) => (
               <button
-                key={c.id}
-                onClick={() => setActiveCategory(c.id)}
+                key={category.slug}
+                onClick={() => setActiveCategory(category.slug)}
                 className={cn(
                   'font-body tracking-widest transition-all duration-300 text-xs sm:text-sm px-2 py-1 sm:px-0 sm:py-0 rounded sm:rounded-none',
-                  activeCategory === c.id 
+                  activeCategory === category.slug
                     ? 'font-bold opacity-100 bg-primary text-primary-foreground sm:bg-transparent sm:text-foreground' 
                     : 'font-normal opacity-30 hover:opacity-100'
                 )}
               >
-                {c.display_name.toUpperCase()}
+                {category.label.toUpperCase()}
               </button>
             ))}
         </div>

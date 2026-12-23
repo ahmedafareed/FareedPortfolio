@@ -10,7 +10,7 @@ interface GenreFinderProps {
   imageUrl?: string;
   imageAlt?: string;
   genres: { id: string; label: string }[];
-  onSelect: (genreId: string) => void;
+  onSelect: (genreSlug: string) => void;
 }
 
 export default function GenreFinder({ imageUrl, imageAlt = '', genres, onSelect }: GenreFinderProps) {

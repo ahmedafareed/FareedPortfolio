@@ -24,16 +24,7 @@ export default function AwardsList() {
     useEffect(() => {
         const loadData = async () => {
             setLoading(true);
-            let site: 'travel' | 'commercial' = 'travel';
-            try {
-                const host = window.location.hostname;
-                const parts = host.split('.');
-                if (parts[0] === 'commercial' || parts.includes('commercial')) site = 'commercial';
-                if (site === 'travel') {
-                    const firstSeg = window.location.pathname.split('/')[1];
-                    if (firstSeg === 'commercial' || window.location.pathname.split('/').includes('commercial')) site = 'commercial';
-                }
-            } catch {}
+            const site = 'commercial';
             const [awardsDataRaw, exhibitionsDataRaw] = await Promise.all([
                 PortfolioService.getAwards(site),
                 PortfolioService.getExhibitions(site),

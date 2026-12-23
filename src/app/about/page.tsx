@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Timeline from "@/components/timeline";
 import { PortfolioService } from "@/lib/supabase";
-import { headers } from 'next/headers';
 import { getRequestLocale } from '@/lib/i18n-server';
 import { getDictionary } from '@/lib/i18n';
 
@@ -13,29 +12,20 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AboutPage() {
-  const h = await headers();
   const locale = await getRequestLocale();
   const dictionary = getDictionary(locale);
-  const site = (h.get('x-site-key') === 'commercial') ? 'commercial' : 'travel';
+  const site = 'commercial';
   // Get about description and headshot from settings
   const [headshotSetting, aboutDescriptionSetting] = await Promise.all([
     PortfolioService.getSetting('about_headshot_id', site),
     PortfolioService.getSetting('about_description', site, locale),
   ]);
 
-  let headshotId = headshotSetting?.value;
+  const headshotId = headshotSetting?.value;
   const aboutDescription = aboutDescriptionSetting?.value || 'My creative philosophy is simple: to capture authentic moments in the most beautiful way possible. I believe that the best photographs are not staged, but are born from genuine emotion and connection. My goal is to create images that show the characteristic beauty of every creation.';
 
-  let allImages = await PortfolioService.getImages(undefined, site);
-  let headshot = allImages.find(i => i.id === headshotId);
-
-  // Fallback: if commercial headshot missing, use travel headshot
-  if (site === 'commercial' && !headshot) {
-    const travelHeadshotSetting = await PortfolioService.getSetting('about_headshot_id', 'travel');
-    const travelHeadshotId = travelHeadshotSetting?.value;
-    const travelImages = await PortfolioService.getImages(undefined, 'travel');
-    headshot = travelImages.find(i => i.id === travelHeadshotId);
-  }
+  const allImages = await PortfolioService.getImages(undefined, site);
+  const headshot = allImages.find(i => i.id === headshotId);
 
   return (
     <div className="grid min-h-screen md:grid-cols-2">

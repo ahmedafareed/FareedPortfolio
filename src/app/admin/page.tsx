@@ -18,7 +18,7 @@ export default async function AdminPage() {
                 <CardContent>
                     <p className="text-muted-foreground mb-4">Upload, edit, and categorize your portfolio images.</p>
                     <Button asChild>
-                        <Link href="/admin/portfolio">Go to Portfolio</Link>
+                        <Link href="/admin/commercial/portfolio">Go to Portfolio</Link>
                     </Button>
                 </CardContent>
             </Card>
@@ -29,7 +29,7 @@ export default async function AdminPage() {
                 <CardContent>
                     <p className="text-muted-foreground mb-4">Create and organize portfolio categories.</p>
                     <Button asChild variant="outline">
-                        <Link href="/admin/categories">Go to Categories</Link>
+                        <Link href="/admin/commercial/categories">Go to Categories</Link>
                     </Button>
                 </CardContent>
             </Card>
@@ -40,7 +40,7 @@ export default async function AdminPage() {
                 <CardContent>
                     <p className="text-muted-foreground mb-4">Add or update your awards and recognitions.</p>
                     <Button asChild>
-                        <Link href="/admin/awards">Go to Awards</Link>
+                        <Link href="/admin/commercial/awards">Go to Awards</Link>
                     </Button>
                 </CardContent>
             </Card>
@@ -51,7 +51,7 @@ export default async function AdminPage() {
                 <CardContent>
                     <p className="text-muted-foreground mb-4">Add or update your exhibitions and shows.</p>
                     <Button asChild variant="outline">
-                        <Link href="/admin/exhibitions">Go to Exhibitions</Link>
+                        <Link href="/admin/commercial/exhibitions">Go to Exhibitions</Link>
                     </Button>
                 </CardContent>
             </Card>
@@ -62,7 +62,7 @@ export default async function AdminPage() {
                 <CardContent>
                     <p className="text-muted-foreground mb-4">Control global settings like the homepage hero image.</p>
                      <Button asChild>
-                        <Link href="/admin/settings">Go to Settings</Link>
+                        <Link href="/admin/commercial/settings">Go to Settings</Link>
                     </Button>
                 </CardContent>
             </Card>

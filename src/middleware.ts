@@ -12,28 +12,20 @@ function removeLocalePrefix(pathname: string, locale: Locale) {
     return stripped ? (stripped.startsWith('/') ? stripped : `/${stripped}`) : '/';
 }
 
-// Extract first subdomain (e.g., travel/commercial) if present
-function getSiteKey(host?: string | null): string {
-    if (!host) return 'travel'; // default
-    const [hostname] = host.split(':');
-    const parts = hostname.split('.');
-    if (parts.length < 3) return 'travel';
-    const sub = parts[0].toLowerCase();
-    if (sub === 'travel' || sub === 'commercial') return sub;
-    return 'travel';
-}
-
 export function middleware(req: NextRequest) {
     const { pathname } = req.nextUrl;
     const locale = getLocale(pathname);
     const routedPathname = removeLocalePrefix(pathname, locale);
-    const host = req.headers.get('host') || '';
-    let siteKey = getSiteKey(host);
+    const siteKey = 'commercial';
 
-    // Path prefix fallback (no subdomain) e.g. /commercial or /travel
-    if (siteKey === 'travel') {
-        if (routedPathname.startsWith('/commercial')) siteKey = 'commercial';
-        else if (routedPathname.startsWith('/travel')) siteKey = 'travel';
+    const legacySitePrefix = ['/commercial', '/travel'].find(prefix =>
+        routedPathname === prefix || routedPathname.startsWith(`${prefix}/`),
+    );
+    if (legacySitePrefix) {
+        const canonicalPath = routedPathname.slice(legacySitePrefix.length) || '/';
+        const url = req.nextUrl.clone();
+        url.pathname = locale === 'en' ? canonicalPath : `/${locale}${canonicalPath === '/' ? '' : canonicalPath}`;
+        return NextResponse.redirect(url);
     }
 
     // (Temporarily) disable apex redirect to avoid loops in dev / multi-host environments
