@@ -3,7 +3,6 @@ import Image from 'next/image';
 import { Instagram, Facebook, Phone, MessageCircle, Mail, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PortfolioService } from '@/lib/supabase';
-import { headers } from 'next/headers';
 import { getRequestLocale } from '@/lib/i18n-server';
 import { getDictionary } from '@/lib/i18n';
 
@@ -57,10 +56,9 @@ const contactMethods = [
 ];
 
 export default async function ContactPage() {
-  const h = await headers();
     const locale = await getRequestLocale();
     const dictionary = getDictionary(locale);
-  const site = (h.get('x-site-key') === 'commercial') ? 'commercial' : 'travel';
+  const site = 'commercial';
   const featured = await PortfolioService.getFeaturedImages(site);
   const contactImage = featured[0];
 

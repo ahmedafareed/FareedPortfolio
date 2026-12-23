@@ -5,34 +5,26 @@ import Image from 'next/image';
 import ParallaxHero from '@/components/parallax-hero';
 import StatsSection from '@/components/stats-section';
 import { cn } from '@/lib/utils';
-import { PortfolioService, type PortfolioCategory } from '@/lib/supabase';
+import { PortfolioService, type PortfolioImageWithCategory } from '@/lib/supabase';
 import { Instagram, Facebook, Phone, MessageCircle } from 'lucide-react';
 import { useIntersectionObserver } from '@/hooks/use-intersection-observer';
 import AwardsList from '@/components/awards-list';
 import GenreFinder from '@/components/genre-finder';
 import ClientLogos from '@/components/client-logos';
 import { useLocale } from '@/components/locale-provider';
-
-
-
-const personalityWords = ['OBSERVER', 'STORYTELLER'];
-const EXCLUDED_COMMERCIAL_WELCOME_CATEGORY_KEYWORDS = ['festival', 'celebration'];
-
-function shouldShowCommercialCategoryInWelcome(category: PortfolioCategory) {
-    const normalizedName = category.name.toLowerCase();
-    const normalizedDisplayName = category.display_name.toLowerCase();
-    return !EXCLUDED_COMMERCIAL_WELCOME_CATEGORY_KEYWORDS.some(keyword =>
-        normalizedName.includes(keyword) || normalizedDisplayName.includes(keyword),
-    );
-}
+import {
+    findPortfolioCategoryGroup,
+    groupPortfolioCategories,
+    type PortfolioCategoryGroup,
+} from '@/lib/portfolio-categories';
 
 export default function Home() {
     const { locale, dictionary } = useLocale();
+    const site = 'commercial';
     const [scrollPercentage, setScrollPercentage] = useState(0);
     const [localTime, setLocalTime] = useState('');
     const [contactEmail, setContactEmail] = useState('ahmedamfareed@gmail.com');
-    const [siteTagline, setSiteTagline] = useState('AVAILABLE FOR COMMISSIONS');
-    const [displayTagline, setDisplayTagline] = useState('TRAVEL PHOTOGRAPHER');
+    const [displayTagline, setDisplayTagline] = useState('');
     
     // Intersection observers for scroll animations
     const { ref: awardsExhibitionsRef, isIntersecting: awardsExhibitionsVisible } = useIntersectionObserver({
@@ -40,10 +32,12 @@ export default function Home() {
         rootMargin: '-40px 0px',
     });
 
-    const [site, setSite] = useState<'travel' | 'commercial'>('travel');
     const [commercialIntroComplete, setCommercialIntroComplete] = useState(true);
-    const [selectedCategoryId, setSelectedCategoryId] = useState('');
-    const [categories, setCategories] = useState<PortfolioCategory[]>([]);
+    const [selectedCategorySlug, setSelectedCategorySlug] = useState('');
+    const [categories, setCategories] = useState<PortfolioCategoryGroup[]>([]);
+    const [allImages, setAllImages] = useState<PortfolioImageWithCategory[]>([]);
+    const [featuredImages, setFeaturedImages] = useState<PortfolioImageWithCategory[]>([]);
+    const [heroImageId, setHeroImageId] = useState<string | null>(null);
     const [heroImages, setHeroImages] = useState<{ id: string; imageUrl: string; description: string; imageHint?: string }[]>([]);
     const [gridImages, setGridImages] = useState<{ imageUrl: string; description: string; imageHint?: string; categoryId?: string | null; aspectRatio?: string }[]>([]);
     const [contactImage, setContactImage] = useState<{ imageUrl: string; description: string; imageHint?: string } | null>(null);
@@ -68,128 +62,100 @@ export default function Home() {
 
         // Load images and settings from Supabase
         (async () => {
-            // Determine site from hostname (client-side). Fallback to 'travel' if none.
-            let detectedSite: 'travel' | 'commercial' = 'travel';
-                        try {
-                                const host = window.location.hostname;
-                                const parts = host.split('.');
-                                if (parts[0] === 'commercial' || parts.includes('commercial')) detectedSite = 'commercial';
-                                // Path fallback (e.g., /commercial/* in dev environments without subdomain)
-                                if (detectedSite === 'travel') {
-                                    const pathFirst = window.location.pathname.split('/')[1];
-                                    if (pathFirst === 'commercial' || window.location.pathname.split('/').includes('commercial')) detectedSite = 'commercial';
-                                }
-                        } catch {}
-            setSite(detectedSite);
-            const storedCategory = detectedSite === 'commercial' ? window.sessionStorage.getItem('commercial-genre') : null;
-            if (detectedSite === 'commercial' && storedCategory) setSelectedCategoryId(storedCategory);
-            if (detectedSite === 'commercial' && !storedCategory) setCommercialIntroComplete(false);
-            
-            // Set appropriate tagline based on site
-            const defaultTagline = detectedSite === 'commercial' ? dictionary.hero.commercial : dictionary.hero.travel;
-            setDisplayTagline(defaultTagline);
+            const requestedCategory = new URLSearchParams(window.location.search).get('category');
+            const storedCategory = window.sessionStorage.getItem('commercial-genre');
+            setDisplayTagline(dictionary.hero.commercial);
 
-            const [heroSetting, featuredImagesRaw, allImagesRaw, taglineSetting, emailSetting, categoryDataRaw] = await Promise.all([
-                PortfolioService.getSetting('hero_image_id', detectedSite),
-                PortfolioService.getFeaturedImages(detectedSite),
-                PortfolioService.getImages(undefined, detectedSite),
-                PortfolioService.getSetting('site_tagline', detectedSite, locale),
-                PortfolioService.getSetting('contact_email', detectedSite),
-                PortfolioService.getCategories(detectedSite),
+            const [heroSetting, featuredImagesRaw, allImagesRaw, emailSetting, categoryDataRaw] = await Promise.all([
+                PortfolioService.getSetting('hero_image_id', site),
+                PortfolioService.getFeaturedImages(site),
+                PortfolioService.getImages(undefined, site),
+                PortfolioService.getSetting('contact_email', site),
+                PortfolioService.getCategories(site),
             ]);
             const [featuredImages, allImages, categoryData] = await Promise.all([
-                PortfolioService.localizeRecords(featuredImagesRaw, detectedSite, locale, 'image', ['title', 'description', 'alt_text']),
-                PortfolioService.localizeRecords(allImagesRaw, detectedSite, locale, 'image', ['title', 'description', 'alt_text']),
-                PortfolioService.localizeRecords(categoryDataRaw, detectedSite, locale, 'category', ['name', 'display_name', 'description']),
+                PortfolioService.localizeRecords(featuredImagesRaw, site, locale, 'image', ['title', 'description', 'alt_text']),
+                PortfolioService.localizeRecords(allImagesRaw, site, locale, 'image', ['title', 'description', 'alt_text']),
+                PortfolioService.localizeRecords(categoryDataRaw, site, locale, 'category', ['name', 'display_name', 'description']),
             ]);
-            setCategories(categoryData);
-            if (detectedSite === 'commercial' && storedCategory) {
-                const isStoredCategoryVisibleInWelcome = categoryData
-                    .filter(shouldShowCommercialCategoryInWelcome)
-                    .some(category => category.id === storedCategory);
-                if (!isStoredCategoryVisibleInWelcome) {
-                    window.sessionStorage.removeItem('commercial-genre');
-                    setSelectedCategoryId('');
-                    setCommercialIntroComplete(false);
-                }
+            const categoryGroups = groupPortfolioCategories(categoryData, dictionary.genre.events);
+            setCategories(categoryGroups);
+            setAllImages(allImages);
+            setFeaturedImages(featuredImages);
+            setHeroImageId(heroSetting?.value || null);
+            const selectedGroup = findPortfolioCategoryGroup(categoryGroups, requestedCategory || storedCategory);
+            if (selectedGroup) {
+                setSelectedCategorySlug(selectedGroup.slug);
+                setCommercialIntroComplete(true);
+                window.sessionStorage.setItem('commercial-genre', selectedGroup.slug);
+                window.dispatchEvent(new Event('commercial-genre-selected'));
+            } else {
+                setSelectedCategorySlug('');
+                setCommercialIntroComplete(false);
+                if (storedCategory) window.sessionStorage.removeItem('commercial-genre');
             }
 
-            // Set contact email and tagline if available
+            // Set contact email if available
             if (emailSetting?.value) {
                 setContactEmail(emailSetting.value);
-            }
-            if (taglineSetting?.value) {
-                setSiteTagline(taglineSetting.value);
-            }
-
-            const heroId = heroSetting?.value;
-            
-            // Find hero image first - prioritize hero setting over featured/first image
-            let hero = null;
-            
-            // 1. Try to find hero by ID from all images
-            if (heroId && allImages.length > 0) {
-                hero = allImages.find((i) => i.id === heroId);
-            }
-            
-            // 2. If no hero by ID, find image marked as is_hero from all images
-            if (!hero && allImages.length > 0) {
-                hero = allImages.find((i) => i.is_hero === true);
-            }
-            
-            // 3. Fallback to first featured image
-            if (!hero && featuredImages.length > 0) {
-                hero = featuredImages[0];
-            }
-            
-            // 4. Final fallback to first image
-            if (!hero && allImages.length > 0) {
-                hero = allImages[0];
-            }
-            
-            const images = detectedSite === 'commercial' ? allImages : (featuredImages.length > 0 ? featuredImages : allImages);
-            
-            if (hero && images && images.length > 0) {
-                setFeaturedStory(hero.title || hero.description || '');
-                const rest = images.filter((i) => i.id !== hero?.id).slice(0, 2);
-                setHeroImages([
-                    { id: hero?.id || 'hero', imageUrl: hero?.image_url || '', description: hero?.description || '', imageHint: hero?.alt_text || '' },
-                    ...rest.map(i => ({ id: i.id, imageUrl: i.image_url, description: i.description || '', imageHint: i.alt_text || '' }))
-                ]);
-
-                // Use all images for grid rotation
-                const grid = images
-                    .filter(i => i.aspect_ratio !== 'portrait')
-                    .map(i => ({
-                        imageUrl: i.image_url,
-                        description: i.description || '',
-                        imageHint: i.alt_text || '',
-                        categoryId: i.category_id,
-                        aspectRatio: i.aspect_ratio,
-                    }));
-                setGridImages(grid);
-
-                // Use last featured as contact backdrop
-                setContactImage(grid[grid.length - 1] || null);
-            } else {
-                setHeroImages([]);
-                setGridImages([]);
-                setContactImage(null);
             }
 
             // Awards & Exhibitions now handled by standalone <AwardsList /> below.
         })();
 
         return () => window.removeEventListener('scroll', handleScroll);
-    }, []);
+    }, [dictionary, locale, site]);
+
+    useEffect(() => {
+        const selectedGroup = findPortfolioCategoryGroup(categories, selectedCategorySlug);
+        const selectedIds = selectedGroup?.categoryIds;
+        const homepageImages = selectedIds
+            ? allImages.filter(image => image.category_id && selectedIds.includes(image.category_id))
+            : allImages;
+        const homepageFeaturedImages = selectedIds
+            ? featuredImages.filter(image => image.category_id && selectedIds.includes(image.category_id))
+            : featuredImages;
+        const images = homepageImages.length > 0 ? homepageImages : homepageFeaturedImages;
+        const hero = (heroImageId && images.find(image => image.id === heroImageId)) ||
+            images.find(image => image.is_hero) ||
+            homepageFeaturedImages[0] ||
+            images[0];
+
+        if (!hero) {
+            setHeroImages([]);
+            setGridImages([]);
+            setContactImage(null);
+            return;
+        }
+
+        setFeaturedStory(hero.title || hero.description || '');
+        const rest = images.filter(image => image.id !== hero.id).slice(0, 2);
+        setHeroImages([
+            { id: hero.id, imageUrl: hero.image_url, description: hero.description || '', imageHint: hero.alt_text || '' },
+            ...rest.map(image => ({ id: image.id, imageUrl: image.image_url, description: image.description || '', imageHint: image.alt_text || '' })),
+        ]);
+
+        const grid = images
+            .filter(image => image.aspect_ratio !== 'portrait')
+            .map(image => ({
+                imageUrl: image.image_url,
+                description: image.description || '',
+                imageHint: image.alt_text || '',
+                categoryId: image.category_id,
+                aspectRatio: image.aspect_ratio,
+            }));
+        setGridImages(grid);
+        setContactImage(grid[grid.length - 1] || null);
+    }, [allImages, categories, featuredImages, heroImageId, selectedCategorySlug]);
 
     // Scroll to the top of the page on load
     useEffect(() => {
         window.scrollTo(0, 0);
     }, []);
 
-    const displayedGridImages = site === 'commercial' && selectedCategoryId
-        ? gridImages.filter(image => image.categoryId === selectedCategoryId)
+    const selectedCategory = findPortfolioCategoryGroup(categories, selectedCategorySlug);
+    const displayedGridImages = selectedCategory
+        ? gridImages.filter(image => image.categoryId && selectedCategory.categoryIds.includes(image.categoryId))
         : gridImages;
 
     // Grid image rotation effect: rotate one random tile at a time, no fades
@@ -214,20 +180,21 @@ export default function Home() {
             });
         }, 700);
         return () => clearInterval(interval);
-    }, [displayedGridImages.length, selectedCategoryId]);
+    }, [displayedGridImages.length, selectedCategorySlug]);
 
-    const chooseGenre = (categoryId: string) => {
-        setSelectedCategoryId(categoryId);
+    const chooseGenre = (categorySlug: string) => {
+        setSelectedCategorySlug(categorySlug);
         setCommercialIntroComplete(true);
-        window.sessionStorage.setItem('commercial-genre', categoryId);
+        window.sessionStorage.setItem('commercial-genre', categorySlug);
+        const localizedRoot = locale === 'en' ? '/' : `/${locale}`;
+        const selectedUrl = new URL(localizedRoot, window.location.origin);
+        selectedUrl.searchParams.set('category', categorySlug);
+        window.history.replaceState(null, '', selectedUrl);
         window.dispatchEvent(new Event('commercial-genre-selected'));
     };
-    const welcomeCategories = site === 'commercial'
-        ? categories.filter(shouldShowCommercialCategoryInWelcome)
-        : categories;
 
-    if (site === 'commercial' && !commercialIntroComplete) {
-        return <GenreFinder imageUrl={heroImages[0]?.imageUrl} imageAlt={heroImages[0]?.imageHint} genres={welcomeCategories.map(category => ({ id: category.id, label: category.display_name }))} onSelect={chooseGenre} />;
+    if (!commercialIntroComplete) {
+        return <GenreFinder imageUrl={heroImages[0]?.imageUrl} imageAlt={heroImages[0]?.imageHint} genres={categories.map(category => ({ id: category.slug, label: category.label }))} onSelect={chooseGenre} />;
     }
 
 
@@ -269,7 +236,7 @@ export default function Home() {
                         </div>
                         {/* Explore More Button */}
                         <div className="flex w-full justify-center px-5 mt-7 sm:mt-8">
-                            <ExploreMoreButton />
+                            <ExploreMoreButton categorySlug={selectedCategorySlug} />
                         </div>
                     </>
                 )}
@@ -340,22 +307,11 @@ export default function Home() {
     );
 }
 
-function ExploreMoreButton() {
-    const { dictionary } = useLocale();
-    // Detect site from window.location
-    let site: 'travel' | 'commercial' = 'travel';
-    if (typeof window !== 'undefined') {
-        try {
-            const host = window.location.hostname;
-            const parts = host.split('.');
-            if (parts[0] === 'commercial') site = 'commercial';
-            if (site === 'travel') {
-                const firstSeg = window.location.pathname.split('/')[1];
-                if (firstSeg === 'commercial') site = 'commercial';
-            }
-        } catch {}
-    }
-    const href = site === 'commercial' ? '/commercial/portfolio' : '/travel/portfolio';
+function ExploreMoreButton({ categorySlug }: { categorySlug: string }) {
+    const { dictionary, locale } = useLocale();
+    const localePrefix = locale === 'en' ? '' : `/${locale}`;
+    const query = categorySlug ? `?category=${encodeURIComponent(categorySlug)}` : '';
+    const href = `${localePrefix}/portfolio${query}`;
     return (
         <a
             href={href}

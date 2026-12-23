@@ -55,17 +55,7 @@ export default function StatsSection() {
     }, []);
 
     useEffect(() => {
-        // Detect site from window.location (client only)
-        let site: 'travel' | 'commercial' = 'travel';
-        try {
-            const host = window.location.hostname;
-            const parts = host.split('.');
-            if (parts[0] === 'commercial' || parts.includes('commercial')) site = 'commercial';
-            if (site === 'travel') {
-                const firstSeg = window.location.pathname.split('/')[1];
-                if (firstSeg === 'commercial' || window.location.pathname.split('/').includes('commercial')) site = 'commercial';
-            }
-        } catch {}
+        const site = 'commercial';
         getSiteStats(site).then(stats => PortfolioService.localizeRecords(stats, site, locale, 'stat', ['label']).then(setStats));
     }, [locale]);
 
